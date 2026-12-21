@@ -4,6 +4,7 @@ import {
   MessageSquare, Send, User, Building2, MapPin, Loader2, Sparkles, AlertCircle, ChevronLeft, Info, X, CornerUpLeft, MessageCircle
 } from 'lucide-react'
 import chatService from '../services/chatService.js'
+import { mergeMessagesById } from '../utils/chatMessages.js'
 import useAuth from '../hooks/useAuth.jsx'
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000'
@@ -25,6 +26,7 @@ const ChatsPage = () => {
 
   // Pagination support
   const [hasMoreMessages, setHasMoreMessages] = useState(true)
+  const [messageCursor, setMessageCursor] = useState(null)
   const [loadingMore, setLoadingMore] = useState(false)
 
   // Custom UI layout states
@@ -82,9 +84,7 @@ const ChatsPage = () => {
       // Append message if it belongs to active chat
       if (message.chatId === selectedChatRef.current?._id || message.chat === selectedChatRef.current?._id) {
         setMessages((prev) => {
-          const exists = prev.some((m) => m._id === message._id)
-          if (exists) return prev
-          return [...prev, message]
+          return mergeMessagesById(prev, [message])
         })
         
         // Auto scroll to bottom
@@ -172,6 +172,7 @@ const ChatsPage = () => {
     setShowListingInfo(false)
     setReplyToMessage(null)
     setHasMoreMessages(true)
+    setMessageCursor(null)
     setShowChatPaneMobile(true)
     setLoadingMessages(true)
     setError('')
@@ -186,8 +187,9 @@ const ChatsPage = () => {
       const response = await chatService.getMessages(chat._id, { limit: 50 })
       if (response.success) {
         const list = response.messages || []
-        setMessages(list)
-        setHasMoreMessages(list.length === 50)
+        setMessages((prev) => mergeMessagesById(prev, list))
+        setHasMoreMessages(Boolean(response.hasMore))
+        setMessageCursor(response.nextCursor || null)
         
         // Scroll to bottom
         setTimeout(() => {
@@ -205,21 +207,21 @@ const ChatsPage = () => {
 
   // 4. Pagination: Load Older Messages
   const handleLoadMore = async () => {
-    if (loadingMore || !selectedChat || messages.length === 0) return
+    if (loadingMore || !selectedChat || messages.length === 0 || !messageCursor) return
 
     setLoadingMore(true)
-    const beforeTimestamp = messages[0].createdAt
 
     try {
       const response = await chatService.getMessages(selectedChat._id, {
         limit: 50,
-        before: beforeTimestamp,
+        cursor: messageCursor,
       })
 
       if (response.success) {
         const olderMessages = response.messages || []
-        setMessages((prev) => [...olderMessages, ...prev])
-        setHasMoreMessages(olderMessages.length === 50)
+        setMessages((prev) => mergeMessagesById(olderMessages, prev))
+        setHasMoreMessages(Boolean(response.hasMore))
+        setMessageCursor(response.nextCursor || null)
       }
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load previous messages')

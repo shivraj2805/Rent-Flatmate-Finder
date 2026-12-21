@@ -3,6 +3,12 @@ const Message = require('../models/Message')
 const Interest = require('../models/Interest')
 const TenantProfile = require('../models/TenantProfile')
 const User = require('../models/User')
+const {
+  MESSAGE_SORT_DESCENDING,
+  encodeMessageCursor,
+  getOlderMessageBoundary,
+} = require('../utils/messageCursor')
+const { ValidationError } = require('../utils/customErrors')
 
 const createError = (message, statusCode) => {
   const error = new Error(message)
@@ -66,7 +72,7 @@ const getUserChats = async (userId) => {
  * @param {string} before - ISO timestamp to fetch messages prior to
  * @returns {Promise<Array>}
  */
-const getChatMessages = async (chatId, userId, limit = 50, before = null) => {
+const getChatMessages = async (chatId, userId, limit = 50, cursor = null, before = null) => {
   const chat = await Chat.findById(chatId).populate('interest')
   if (!chat) {
     throw createError('Chat room not found', 404)
@@ -86,20 +92,33 @@ const getChatMessages = async (chatId, userId, limit = 50, before = null) => {
     throw createError('Not authorized to view this chat', 403)
   }
 
+  const pageSize = Math.min(Math.max(Number.parseInt(limit, 10) || 50, 1), 100)
   const query = { chat: chatId }
-  if (before) {
-    query.createdAt = { $lt: new Date(before) }
+  if (cursor) {
+    Object.assign(query, getOlderMessageBoundary(cursor))
+  } else if (before) {
+    const date = new Date(before)
+    if (!Number.isFinite(date.getTime())) throw new ValidationError('Invalid message cursor')
+    query.createdAt = { $lt: date }
   }
 
-  // Return sorted newest first for pagination. The controller will reverse it to chronological order.
-  return Message.find(query)
+  const results = await Message.find(query)
     .populate('sender', 'name avatar')
     .populate({
       path: 'replyTo',
       populate: { path: 'sender', select: 'name' },
     })
-    .sort({ createdAt: -1 })
-    .limit(Number(limit) || 50)
+    .sort(MESSAGE_SORT_DESCENDING)
+    .limit(pageSize + 1)
+
+  const hasMore = results.length > pageSize
+  const page = results.slice(0, pageSize)
+  const oldestMessage = page[page.length - 1]
+  return {
+    messages: page,
+    hasMore,
+    nextCursor: hasMore && oldestMessage ? encodeMessageCursor(oldestMessage) : null,
+  }
 }
 
 /**

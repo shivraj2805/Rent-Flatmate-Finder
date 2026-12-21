@@ -12,8 +12,8 @@ const chatService = {
   /**
    * Get historical messages for a chat
    */
-  getMessages: async (chatId) => {
-    const response = await api.get(`/chats/${chatId}/messages`)
+  getMessages: async (chatId, params = {}) => {
+    const response = await api.get(`/chats/${chatId}/messages`, { params })
     return response.data
   },
 

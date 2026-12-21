@@ -1,5 +1,6 @@
 const socketIo = require('socket.io')
 const jwt = require('jsonwebtoken')
+const { authenticateSocket, authorizeChatRoom, disconnectUserSockets: disconnectSockets } = require('../socket/access')
 
 let io
 
@@ -16,20 +17,13 @@ const initSocket = (server) => {
   })
 
   // Middleware: Authenticate socket connections using JWT
-  io.use((socket, next) => {
-    const token = socket.handshake.auth?.token || socket.handshake.query?.token
-
-    if (!token) {
-      console.warn(`[Socket Auth Warning] Connection rejected: Token missing from socket ${socket.id}`)
-      return next(new Error('Authentication error: Token missing'))
-    }
-
+  io.use(async (socket, next) => {
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET)
-      socket.user = decoded // contains user { id, role }
+      const User = require('../models/User')
+      socket.user = await authenticateSocket(socket, User, jwt, process.env.JWT_SECRET)
       next()
     } catch (err) {
-      console.warn(`[Socket Auth Warning] Connection rejected: Invalid token on socket ${socket.id}`)
+      console.warn(`[Socket Auth Warning] Connection rejected on socket ${socket.id}: ${err.message}`)
       return next(new Error('Authentication error: Invalid token'))
     }
   })
@@ -50,30 +44,13 @@ const initSocket = (server) => {
     // Handler: Join chat room with validation
     socket.on('join_room', async (roomId) => {
       try {
+        const User = require('../models/User')
         const Chat = require('../models/Chat')
-        const chat = await Chat.findById(roomId).populate('interest')
-        
-        if (!chat) {
-          console.warn(`[Socket] Room join rejected: Chat ${roomId} not found`)
-          socket.emit('error', 'Chat room not found')
-          return
-        }
-
-        // Validate Interest request status is accepted
-        if (!chat.interest || chat.interest.status !== 'accepted') {
-          console.warn(`[Socket] Room join rejected: Interest request for Chat ${roomId} is not accepted`)
-          socket.emit('error', 'Chat is only available for accepted interest requests')
-          return
-        }
-
-        // Validate user is a participant
-        const isParticipant =
-          chat.tenant.toString() === userId.toString() ||
-          chat.owner.toString() === userId.toString()
-
-        if (!isParticipant) {
-          console.warn(`[Socket] Room join rejected: User ${userId} is not a participant in Chat ${roomId}`)
-          socket.emit('error', 'Unauthorized to join this chat room')
+        const access = await authorizeChatRoom(userId, roomId, User, Chat)
+        if (!access.allowed) {
+          console.warn(`[Socket] Room join rejected for User ${userId}: ${access.reason}`)
+          socket.emit('error', access.reason)
+          if (access.reason === 'Account is unavailable') socket.disconnect(true)
           return
         }
 
@@ -148,7 +125,10 @@ const getIO = () => {
   return io
 }
 
+const disconnectUserSockets = (userId) => disconnectSockets(io, onlineUsers, userId)
+
 module.exports = {
   initSocket,
   getIO,
+  disconnectUserSockets,
 }

@@ -165,8 +165,10 @@ All detailed project documentation, API maps, setup manuals, and database specif
 ```bash
 cd server
 npm install
-# Seed initial listings, dummy users, and tenant profiles
-npm run seed
+# Copy .env.example to .env and set local credentials first
+cp .env.example .env
+# Optional: seed sample listings, users, and tenant profiles
+node seed_data.js
 npm run dev
 ```
 
@@ -174,6 +176,8 @@ npm run dev
 ```bash
 cd client
 npm install
+# Copy .env.example to .env if the API or Socket.IO URLs need changing
+cp .env.example .env
 npm run dev
 ```
 

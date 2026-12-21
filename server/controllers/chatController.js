@@ -23,16 +23,18 @@ const getChats = asyncHandler(async (req, res) => {
  * @access  Private
  */
 const getMessages = asyncHandler(async (req, res) => {
-  const { limit, before } = req.query
-  const messages = await chatService.getChatMessages(req.params.id, req.user._id, limit, before)
+  const { limit, cursor, before } = req.query
+  const result = await chatService.getChatMessages(req.params.id, req.user._id, limit, cursor, before)
 
   // Reverse messages to chronological order so oldest is first in the rendering list
-  messages.reverse()
+  result.messages.reverse()
 
   res.json({
     success: true,
-    count: messages.length,
-    messages,
+    count: result.messages.length,
+    messages: result.messages,
+    hasMore: result.hasMore,
+    nextCursor: result.nextCursor,
   })
 })
 

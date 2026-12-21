@@ -1,6 +1,7 @@
 const adminService = require('../services/adminService')
 const asyncHandler = require('../middleware/asyncHandler')
 const { recordActivity } = require('../services/activityLogService')
+const { disconnectUserSockets } = require('../config/socket')
 
 /**
  * @desc    Get dashboard metrics & statistics
@@ -70,6 +71,7 @@ const updateUserStatus = asyncHandler(async (req, res) => {
   }
 
   const user = await adminService.updateUserStatus(req.params.id, isActive)
+  if (!user.isActive) disconnectUserSockets(user._id)
   recordActivity({
     action: 'admin_user_status_updated',
     userId: req.user._id,
@@ -89,6 +91,7 @@ const updateUserStatus = asyncHandler(async (req, res) => {
  */
 const deleteUser = asyncHandler(async (req, res) => {
   await adminService.deleteUser(req.params.id)
+  disconnectUserSockets(req.params.id)
   recordActivity({
     action: 'admin_user_deleted',
     userId: req.user._id,
