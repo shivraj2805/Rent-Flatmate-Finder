@@ -25,7 +25,7 @@ d:/Unthinkable Ass/
 ## 🔑 Environment Settings (.env)
 
 ### 1. Backend Environment Configurations
-Create a **`.env`** file inside the `server/` directory. Use the template below:
+Copy `server/.env.example` to `server/.env`, then replace placeholder values for services you use. The example includes `GEMINI_REQUEST_TIMEOUT_MS=10000` for the bounded Gemini request timeout.
 
 ```env
 # Server Port Configuration
@@ -40,6 +40,7 @@ JWT_SECRET=production_secret_key_change_me_in_prod
 
 # Gemini AI API Key
 GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_REQUEST_TIMEOUT_MS=10000
 
 # Cloudinary Storage Credentials
 CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
@@ -63,7 +64,7 @@ CLIENT_URL=http://localhost:5173
 > - Email dispatches will bypass SMTP and log alerts directly to the console.
 
 ### 2. Frontend Environment Configurations
-Create a **`.env`** file inside the `client/` directory:
+Copy `client/.env.example` to `client/.env` if you need to change the local API endpoints:
 
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
@@ -84,7 +85,7 @@ cd server
 npm install
 
 # Optional: Seed initial database listings, users, and profiles
-npm run seed
+node seed_data.js
 ```
 
 ### Step 2: Set Up Client Dependencies

@@ -4,6 +4,16 @@ const TenantProfile = require('../models/TenantProfile')
 
 // Global in-memory set to prevent duplicate concurrent evaluations
 const inProgressEvaluations = new Set()
+const DEFAULT_GEMINI_TIMEOUT_MS = 10000
+const MAX_GEMINI_TIMEOUT_MS = 120000
+
+const getGeminiTimeoutMs = () => {
+  const configuredTimeout = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS)
+  if (!Number.isFinite(configuredTimeout) || configuredTimeout <= 0) {
+    return DEFAULT_GEMINI_TIMEOUT_MS
+  }
+  return Math.min(Math.trunc(configuredTimeout), MAX_GEMINI_TIMEOUT_MS)
+}
 
 /**
  * Generate AI score using Google Gemini API (gemini-2.5-flash)
@@ -78,6 +88,7 @@ Response requirements:
 
   const response = await fetch(url, {
     method: 'POST',
+    signal: AbortSignal.timeout(getGeminiTimeoutMs()),
     headers: {
       'Content-Type': 'application/json',
     },
@@ -423,6 +434,7 @@ module.exports = {
   generateAIScore,
   calculateRuleBasedScore,
   evaluateAndSaveCompatibility,
+  getGeminiTimeoutMs,
   recalculateForTenantProfile,
   recalculateForListing,
 }
